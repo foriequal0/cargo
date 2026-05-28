@@ -3,7 +3,7 @@ use crate::core::profiles::PanicStrategy;
 use crate::core::{TargetKind, Workspace};
 use crate::ops;
 use crate::util::errors::CargoResult;
-use crate::util::{CliError, CliResult, GlobalContext, add_path_args};
+use crate::util::{CliError, CliResult, GlobalContext, add_path_args, machine_message};
 use anyhow::format_err;
 use cargo_util::{ProcessBuilder, ProcessError};
 use cargo_util_terminal::{ColorChoice, Verbosity};
@@ -68,9 +68,7 @@ pub fn run_tests(ws: &Workspace<'_>, options: &TestOptions, test_args: &[&str]) 
     let compilation = compile_tests(ws, options)?;
 
     if options.no_run {
-        if !options.compile_opts.build_config.emit_json() {
-            display_no_run_information(ws, test_args, &compilation, "unittests")?;
-        }
+        display_no_run_information(ws, options, test_args, &compilation, "unittests")?;
         return Ok(());
     }
     let mut errors = run_unit_tests(ws, options, test_args, &compilation, TestKind::Test)?;
@@ -88,9 +86,7 @@ pub fn run_benches(ws: &Workspace<'_>, options: &TestOptions, args: &[&str]) -> 
     let compilation = compile_tests(ws, options)?;
 
     if options.no_run {
-        if !options.compile_opts.build_config.emit_json() {
-            display_no_run_information(ws, args, &compilation, "benches")?;
-        }
+        display_no_run_information(ws, options, args, &compilation, "benches")?;
         return Ok(());
     }
 
@@ -121,6 +117,7 @@ fn run_unit_tests(
     let gctx = ws.gctx();
     let cwd = gctx.cwd();
     let mut errors = Vec::new();
+    let emit_json = options.compile_opts.build_config.emit_json();
 
     for UnitOutput {
         unit,
@@ -145,10 +142,15 @@ fn run_unit_tests(
             cmd.display_env_vars();
         }
 
-        gctx.shell()
-            .concise(|shell| shell.status("Running", &exe_display))?;
-        gctx.shell()
-            .verbose(|shell| shell.status("Running", &cmd))?;
+        if !emit_json {
+            gctx.shell()
+                .concise(|shell| shell.status("Running", &exe_display))?;
+            gctx.shell()
+                .verbose(|shell| shell.status("Running", &cmd))?;
+        } else {
+            let msg = machine_message::Executable::from(&cmd);
+            gctx.shell().print_json(&msg)?;
+        }
 
         if let Err(e) = cmd.exec() {
             let code = fail_fast_code(&e);
@@ -179,6 +181,7 @@ fn run_doc_tests(
     let gctx = ws.gctx();
     let mut errors = Vec::new();
     let color = gctx.shell().color_choice();
+    let emit_json = options.compile_opts.build_config.emit_json();
 
     for doctest_info in &compilation.to_doc_test {
         let Doctest {
@@ -252,8 +255,13 @@ fn run_doc_tests(
             p.display_env_vars();
         }
 
-        gctx.shell()
-            .verbose(|shell| shell.status("Running", p.to_string()))?;
+        if !emit_json {
+            gctx.shell()
+                .verbose(|shell| shell.status("Running", p.to_string()))?;
+        } else {
+            let msg = machine_message::Executable::from(&p);
+            gctx.shell().print_json(&msg)?;
+        }
 
         if let Err(e) = p.exec() {
             let code = fail_fast_code(&e);
@@ -276,12 +284,14 @@ fn run_doc_tests(
 /// This is used when `cargo test --no-run` is used.
 fn display_no_run_information(
     ws: &Workspace<'_>,
+    options: &TestOptions,
     test_args: &[&str],
     compilation: &Compilation<'_>,
     exec_type: &str,
 ) -> CargoResult<()> {
     let gctx = ws.gctx();
     let cwd = gctx.cwd();
+    let emit_json = options.compile_opts.build_config.emit_json();
     for UnitOutput {
         unit,
         path,
@@ -300,10 +310,15 @@ fn display_no_run_information(
             compilation,
             exec_type,
         )?;
-        gctx.shell()
-            .concise(|shell| shell.status("Executable", &exe_display))?;
-        gctx.shell()
-            .verbose(|shell| shell.status("Executable", &cmd))?;
+        if !emit_json {
+            gctx.shell()
+                .concise(|shell| shell.status("Executable", &exe_display))?;
+            gctx.shell()
+                .verbose(|shell| shell.status("Executable", &cmd))?;
+        } else {
+            let msg = machine_message::Executable::from(&cmd);
+            gctx.shell().print_json(&msg)?;
+        }
     }
 
     return Ok(());
