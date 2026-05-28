@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use cargo_util_schemas::core::PackageIdSpec;
@@ -102,4 +104,24 @@ impl Message for BuildFinished {
     fn reason(&self) -> &str {
         "build-finished"
     }
+}
+
+#[derive(Serialize)]
+pub struct Executable<'a> {
+    pub executable: &'a OsString,
+    pub args: Vec<&'a OsString>,
+    pub env: ExecutableEnv<'a>,
+    pub current_dir: Option<&'a Path>,
+}
+
+impl<'a> Message for Executable<'a> {
+    fn reason(&self) -> &str {
+        "executable"
+    }
+}
+
+#[derive(Serialize)]
+pub struct ExecutableEnv<'a> {
+    pub clear: bool,
+    pub vars: &'a BTreeMap<String, Option<OsString>>,
 }
