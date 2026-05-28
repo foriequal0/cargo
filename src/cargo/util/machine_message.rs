@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use cargo_util::ProcessBuilder;
 use cargo_util_schemas::core::PackageIdSpec;
 use serde::Serialize;
 use serde::ser;
@@ -117,6 +118,20 @@ pub struct Executable<'a> {
 impl<'a> Message for Executable<'a> {
     fn reason(&self) -> &str {
         "executable"
+    }
+}
+
+impl<'a> From<&'a ProcessBuilder> for Executable<'a> {
+    fn from(value: &'a ProcessBuilder) -> Self {
+        Self {
+            executable: &value.get_program(),
+            args: value.get_args().collect(),
+            env: ExecutableEnv {
+                clear: false,
+                vars: value.get_envs(),
+            },
+            current_dir: value.get_cwd(),
+        }
     }
 }
 
